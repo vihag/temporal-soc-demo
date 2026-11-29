@@ -1,0 +1,54 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 3 * * *"  # daily: catch contract drift on the app's main
+  workflow_dispatch:
+    inputs:
+      app_ref:
+        description: temporal-soc-agents ref to test against
+        default: main
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --python 3.12
+      - run: uv run ruff check . && uv run ruff format --check .
+      - run: uv run mypy src
+      - run: uv run pytest -q
+
+  e2e:  # the black-box run: start the app exactly as a user would, then play the whole runbook
+    runs-on: ubuntu-latest
+    env:
+      GROK_CLIENT: fixture  # Mock Grok: no key, no spend
+      SOC_ADMIN: "1"  # the app's admin routes (seed, alerts, chaos, captions)
+      FIXTURE_LATENCY_S: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: vihag/temporal-soc-agents
+          ref: ${{ inputs.app_ref || 'main' }}
+          path: app
+      - uses: astral-sh/setup-uv@v6
+      - name: Temporal dev server
+        run: |
+          curl -sSf https://temporal.download/cli.sh | sh
+          ~/.temporalio/bin/temporal server start-dev --headless --log-level error &
+      - name: The app (console + worker + mocks)
+        working-directory: app
+        run: |
+          uv sync --python 3.12
+          nohup uv run python -m soc api --with-worker > ../app.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf http://127.0.0.1:8080/api/meta && exit 0; sleep 1; done
+          cat ../app.log; exit 1
+      - run: uv sync --python 3.12
+      - run: uv run soc-demo check
+      - run: uv run soc-demo run --fast
+      - if: failure()
+        run: tail -200 app.log
