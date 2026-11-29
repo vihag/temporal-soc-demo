@@ -44,7 +44,8 @@ jobs:
         working-directory: app
         run: |
           uv sync --python 3.12
-          nohup uv run python -m soc api --with-worker > ../app.log 2>&1 &
+          # the venv's python, not `uv run`: a background uv would hold uv's cache lock
+          nohup .venv/bin/python -m soc api --with-worker > ../app.log 2>&1 &
           for i in $(seq 1 90); do curl -sf http://127.0.0.1:8080/api/meta && exit 0; sleep 1; done
           cat ../app.log; exit 1
       - run: uv sync --python 3.12

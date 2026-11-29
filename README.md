@@ -31,7 +31,7 @@ uv run soc-demo --base-url http://other-host:8080 run   # any reachable console
 ```
 
 With Docker Compose the app already has `SOC_ADMIN=1`. There the worker runs in its own
-container, so the "kill the worker" step is skipped (the console says so) unless you run
+container, so the "kill the worker" step is skipped (the director prints why) unless you run
 `api --with-worker`.
 
 ## What the runbook can say
